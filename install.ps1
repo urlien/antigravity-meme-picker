@@ -99,6 +99,33 @@ try {
     exit 1
 }
 
+# 2. 检查并升级 app.asar 注入 Hook（兼容 Antigravity 2.42.0+ WebContentsView / hubContents）
+$resDir = Split-Path (Split-Path $targetJs -Parent) -Parent
+$asarPath = Join-Path $resDir "app.asar"
+$hookPatcher = Join-Path $PSScriptRoot "patch-hook.cjs"
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+
+if ((Test-Path $asarPath) -and (Test-Path $hookPatcher) -and $nodeCmd) {
+    $prevNodeOpts = $env:NODE_OPTIONS
+    $env:NODE_OPTIONS = ""
+    try {
+        & node $hookPatcher --check --asar $asarPath | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "[+] 客户端 app.asar 注入 Hook 已兼容 Antigravity 2.42+。" -ForegroundColor Green
+        } else {
+            Write-Host "[*] 检测到客户端 app.asar 需要注入/升级 2.42+ 兼容 Hook..." -ForegroundColor Yellow
+            & node $hookPatcher --asar $asarPath
+            if ($LASTEXITCODE -eq 3) {
+                Write-Host "[!] 请先完全退出 Antigravity（托盘右键 Quit）后重新运行 install.bat 以完成 Hook 升级。" -ForegroundColor Yellow
+            } elseif ($LASTEXITCODE -ne 0) {
+                Write-Host "[!] 自动升级 app.asar Hook 未完成（退出码 $LASTEXITCODE），你可手动运行: node patch-hook.cjs" -ForegroundColor Yellow
+            }
+        }
+    } finally {
+        $env:NODE_OPTIONS = $prevNodeOpts
+    }
+}
+
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "  安装成功！请刷新或重启 Antigravity 客户端  " -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Cyan
