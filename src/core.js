@@ -100,11 +100,11 @@
     let autoSendPref = localStorage.getItem('ag_meme_auto_send') !== 'false';
 
     const SMILE_ICON_SVG = `
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/>
-            <circle cx="8.5" cy="9.5" r="1.3" fill="currentColor"/>
-            <circle cx="15.5" cy="9.5" r="1.3" fill="currentColor"/>
-            <path d="M7.8 14.5C8.8 16.8 11.2 18 12 18C12.8 18 15.2 16.8 16.2 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="8.5" cy="9.5" r="1.25" fill="currentColor"/>
+            <circle cx="15.5" cy="9.5" r="1.25" fill="currentColor"/>
+            <path d="M8 14.5C9 16.6 11.2 17.8 12 17.8C12.8 17.8 15 16.6 16 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
         </svg>
     `;
 
@@ -696,24 +696,33 @@
         setTimeout(() => searchInput.focus(), 50);
     }
 
+    function isHorizontalFlexRow(el) {
+        if (!el || el === document.body) return false;
+        const cs = window.getComputedStyle(el);
+        return (cs.display === 'flex' || cs.display === 'inline-flex') &&
+               cs.flexDirection !== 'column' &&
+               cs.flexDirection !== 'column-reverse';
+    }
+
     function findToolbarMountTarget() {
         const addBtn = document.querySelector('button[aria-label="Add context"]');
-        if (addBtn && addBtn.parentElement) {
+        if (addBtn && addBtn.parentElement && isHorizontalFlexRow(addBtn.parentElement)) {
             return { parent: addBtn.parentElement, refNode: addBtn.nextSibling };
         }
 
         const modelBtn = document.querySelector('button[data-testid="model-selector-trigger"]');
-        if (modelBtn && modelBtn.parentElement) {
-            let anchor = modelBtn;
-            if (
-                anchor.parentElement &&
-                anchor.parentElement.children.length === 1 &&
-                anchor.parentElement.parentElement
-            ) {
-                anchor = anchor.parentElement;
+        if (modelBtn) {
+            let child = modelBtn;
+            let parent = child.parentElement;
+            for (let depth = 0; depth < 6 && parent && parent !== document.body; depth++) {
+                if (isHorizontalFlexRow(parent) && parent.children.length > 1) {
+                    return { parent, refNode: child };
+                }
+                child = parent;
+                parent = parent.parentElement;
             }
-            if (anchor.parentElement) {
-                return { parent: anchor.parentElement, refNode: anchor };
+            if (modelBtn.parentElement) {
+                return { parent: modelBtn.parentElement, refNode: modelBtn };
             }
         }
 
@@ -739,7 +748,11 @@
         btn.setAttribute('aria-label', '表情包');
         btn.setAttribute('data-no-drag', '');
         btn.title = '表情包';
-        btn.className = 'ag-meme-btn p-1.5 rounded-full text-secondary-foreground hover:bg-secondary cursor-pointer transition-colors flex items-center justify-center';
+        btn.className = 'ag-meme-btn rounded-full text-secondary-foreground hover:bg-secondary cursor-pointer transition-colors inline-flex items-center justify-center';
+        btn.style.width = '28px';
+        btn.style.height = '28px';
+        btn.style.padding = '0';
+        btn.style.alignSelf = 'center';
         btn.style.flexShrink = '0';
         btn.style.webkitAppRegion = 'no-drag';
         btn.innerHTML = SMILE_ICON_SVG;
