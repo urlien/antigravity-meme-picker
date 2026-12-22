@@ -6,6 +6,7 @@
 
 ### 🐛 Antigravity 2.42.0+ 架构兼容修复
 - **兼容 `WebContentsView` (`hubContents`)**：Antigravity `2.42.0` 起主界面由传统 `BrowserWindow.webContents` 迁移至 `BaseWindow` + `WebContentsView` (`hubContents`)，导致旧版 `win.webContents.on('dom-ready', ...)` 注入 Hook 失效、表情包抽屉无法加载。
+- **修复 2.42.0 底栏按钮挂载选择器失效**：旧版写死 `button[aria-label="Add context"]` 在 2.42.0 输入栏中已变更，现升级为多级锚点探测（`Add context` → `button[data-testid="model-selector-trigger"]` → `.agy-composer-footer` / `[data-testid="agent-input-box"]` 首按钮），并为输入框编辑器增加 `[contenteditable="true"]` 兜底与 `-webkit-app-region: no-drag`。
 - **新增零依赖 Hook 修补器 `patch-hook.cjs`**：自动检测并升级 `app.asar` 内 `dist/utils.js` 的 `custom-theme` 注入 Hook，优先绑定 `hubContents` 并回退兼容旧版 `win.webContents`，内置原版 `app.asar` 自动备份、语法校验 (`node --check`) 与 `--check` / `--dry-run` / `--uninstall` 支持。
 - **升级 `install.ps1`**：写入 `custom-theme/current.js` 后自动校验并升级 `app.asar` 注入 Hook；若客户端正在运行占用文件，会给出清晰的退出重试提示。
 

@@ -426,7 +426,8 @@
     }
 
     function handleMemeSelect(meme, isShiftClick) {
-        const editor = document.querySelector('div[data-lexical-editor="true"]');
+        const editor = document.querySelector('div[data-lexical-editor="true"]') ||
+                       document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"]');
         if (!editor) {
             closePicker();
             return;
@@ -701,11 +702,42 @@
         setTimeout(() => searchInput.focus(), 50);
     }
 
+    function findToolbarMountTarget() {
+        const addBtn = document.querySelector('button[aria-label="Add context"]');
+        if (addBtn && addBtn.parentElement) {
+            return { parent: addBtn.parentElement, refNode: addBtn.nextSibling };
+        }
+
+        const modelBtn = document.querySelector('button[data-testid="model-selector-trigger"]');
+        if (modelBtn && modelBtn.parentElement) {
+            let anchor = modelBtn;
+            if (
+                anchor.parentElement &&
+                anchor.parentElement.children.length === 1 &&
+                anchor.parentElement.parentElement
+            ) {
+                anchor = anchor.parentElement;
+            }
+            if (anchor.parentElement) {
+                return { parent: anchor.parentElement, refNode: anchor };
+            }
+        }
+
+        const fallbackBtn =
+            document.querySelector('.agy-composer-footer button') ||
+            document.querySelector('[data-testid="agent-input-box"] button');
+        if (fallbackBtn && fallbackBtn.parentElement) {
+            return { parent: fallbackBtn.parentElement, refNode: fallbackBtn.nextSibling };
+        }
+
+        return null;
+    }
+
     function mountMemeButton() {
         if (document.getElementById('ag-meme-trigger-btn')) return;
 
-        const addBtn = document.querySelector('button[aria-label="Add context"]');
-        if (!addBtn || !addBtn.parentElement) return;
+        const target = findToolbarMountTarget();
+        if (!target || !target.parent) return;
 
         const btn = document.createElement('button');
         btn.id = 'ag-meme-trigger-btn';
@@ -714,6 +746,8 @@
         btn.setAttribute('data-no-drag', '');
         btn.title = '表情包';
         btn.className = 'ag-meme-btn p-1.5 rounded-full text-secondary-foreground hover:bg-secondary cursor-pointer transition-colors flex items-center justify-center';
+        btn.style.flexShrink = '0';
+        btn.style.webkitAppRegion = 'no-drag';
         btn.innerHTML = SMILE_ICON_SVG;
 
         btn.addEventListener('click', (e) => {
@@ -722,7 +756,7 @@
             openPicker(btn);
         });
 
-        addBtn.parentElement.insertBefore(btn, addBtn.nextSibling);
+        target.parent.insertBefore(btn, target.refNode);
     }
 
     function collectMatchingElements(root, selector) {
