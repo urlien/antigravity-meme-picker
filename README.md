@@ -80,7 +80,7 @@ antigravity-meme-picker/
 
 - **文本标记渲染机制**：点击表情发送的实际是 `[表情: 名称]` 文本标记，再由本扩展在本地界面中将其渲染为贴纸图片。这意味着**大语言模型本身接收到的是文本标记而非真实多模态图片**；同时，在未安装本扩展的设备或客户端上，消息会直接显示为 `[表情: 名称]` 文本。
 - **客户端界面注入**：本扩展通过注入 Antigravity 客户端的 `custom-theme/current.js` 实现界面增强，而非官方插件市场接口。安装和卸载脚本均会在修改 `current.js` 前自动创建 `.bak.<时间戳>` 备份，并在写入异常时自动回滚。
-- **Antigravity 2.42.0+ 兼容**：Antigravity `2.42.0` 起将主窗口迁移至 `BaseWindow` + `WebContentsView` (`hubContents`)。自 `v1.0.3` 起，`install.bat` / `install.ps1` 会自动调用零依赖脚本 `patch-hook.cjs` 检测并升级 `app.asar` 中的注入 Hook（首次修补前自动备份原版 `app.asar`）；若客户端正在运行，请先完全退出 Antigravity 后重新运行安装脚本即可。
+- **Antigravity 2.42.0 / 2.43.0+ 兼容**：Antigravity `2.42.0` 起将主窗口迁移至 `BaseWindow` + `WebContentsView` (`hubContents`)。自 `v1.0.3` 起，`install.bat` / `install.ps1` 会自动调用零依赖脚本 `patch-hook.cjs` 检测并升级 `app.asar` 中的注入 Hook（首次修补前自动备份原版 `app.asar`）；`v1.0.4` 进一步适配了 `2.43.0+` 助手回复 DOM 结构变更与流式输出实时贴纸渲染。若客户端正在运行，请先完全退出 Antigravity 后重新运行安装脚本即可。
 
 ---
 

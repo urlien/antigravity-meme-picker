@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本规范记录所有重要变更。
 
+## [v1.0.4] - 2026-12-23
+
+### 🐛 Antigravity 2.43.0+ 助手回复与流式渲染修复
+- **修复助手回复表情无法渲染**：新版 Antigravity 助手 Markdown 段落类名变更导致旧选择器（`.prose p`、`[class*="markdown"] p`）失效。现放宽匹配至 `.whitespace-pre-wrap, p, li, blockquote` 并增加非标准容器行内替换兜底，同时严格排除 `code` / `pre`、输入框与弹窗区域。
+- **支持流式输出实时渲染**：为 `MutationObserver` 开启 `characterData: true` 并捕获新增 `TEXT_NODE`，同时移除 `dataset.agMemeRendered` 永久锁，解决助手流式逐字输出 `[表情: xxx]` 时无法实时转为贴纸的问题。
+- **底栏按钮排版对齐**：优化表情按钮在底栏水平 flex 工具条中的挂载位置，并统一为 `16px` 图标尺寸。
+
+---
+
 ## [v1.0.3] - 2026-12-22
 
 ### 🐛 Antigravity 2.42.0+ 架构兼容修复
