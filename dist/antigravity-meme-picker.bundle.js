@@ -781,6 +781,7 @@
     }
 
     const SKIP_MEME_ANCESTOR_SELECTOR = 'code, pre, [data-lexical-editor="true"], [contenteditable="true"], textarea, input, button, #ag-meme-picker, [role="dialog"], [role="menu"], .ag-standalone-bubble-meme, [data-ag-meme-injected="true"]';
+    const SKIP_INLINE_ANCESTOR_SELECTOR = SKIP_MEME_ANCESTOR_SELECTOR + ', .ag-meme-host-standalone';
     const CHAT_BLOCK_SELECTOR = '.whitespace-pre-wrap, p, li, blockquote';
     const inlineInjectedMap = new WeakMap();
 
@@ -859,7 +860,7 @@
         const textNodes = [];
         let node;
         while ((node = walker.nextNode())) {
-            if (node.parentElement && node.parentElement.closest(SKIP_MEME_ANCESTOR_SELECTOR)) {
+            if (node.parentElement && node.parentElement.closest(SKIP_INLINE_ANCESTOR_SELECTOR)) {
                 continue;
             }
             if (node.nodeValue && node.nodeValue.includes('[表情:')) {
