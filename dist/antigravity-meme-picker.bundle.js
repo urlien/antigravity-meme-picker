@@ -772,6 +772,9 @@
         target.parent.insertBefore(btn, target.refNode);
     }
 
+    const SKIP_MEME_ANCESTOR_SELECTOR = 'code, pre, [data-lexical-editor="true"], [contenteditable="true"], textarea, input, button, #ag-meme-picker, [role="dialog"], [role="menu"], .ag-standalone-bubble-meme';
+    const CHAT_BLOCK_SELECTOR = '.whitespace-pre-wrap, p, li, blockquote';
+
     function collectMatchingElements(root, selector) {
         const list = [];
         if (root.matches && root.matches(selector)) {
@@ -779,6 +782,25 @@
         }
         if (root.querySelectorAll) {
             root.querySelectorAll(selector).forEach(el => list.push(el));
+        }
+        return list;
+    }
+
+    function collectChatBlocks(root) {
+        const seen = new Set();
+        const list = [];
+        const add = (el) => {
+            if (el && el.nodeType === Node.ELEMENT_NODE && !seen.has(el)) {
+                seen.add(el);
+                list.push(el);
+            }
+        };
+        if (root && root.nodeType === Node.ELEMENT_NODE && root.closest) {
+            const ancestor = root.closest(CHAT_BLOCK_SELECTOR);
+            if (ancestor) add(ancestor);
+        }
+        if (root && root.querySelectorAll) {
+            root.querySelectorAll(CHAT_BLOCK_SELECTOR).forEach(add);
         }
         return list;
     }
@@ -801,7 +823,7 @@
         const textNodes = [];
         let node;
         while ((node = walker.nextNode())) {
-            if (node.parentElement && node.parentElement.closest('code, pre, [data-lexical-editor="true"], #ag-meme-picker')) {
+            if (node.parentElement && node.parentElement.closest(SKIP_MEME_ANCESTOR_SELECTOR)) {
                 continue;
             }
             if (node.nodeValue && node.nodeValue.includes('[表情:')) {
@@ -870,13 +892,9 @@
             }
         });
 
-        const nodes = collectMatchingElements(
-            rootEl,
-            '.whitespace-pre-wrap, .prose p, .prose li, [class*="markdown"] p, [class*="markdown"] li'
-        );
+        const nodes = collectChatBlocks(rootEl);
         nodes.forEach(el => {
-            if (el.dataset.agMemeRendered) return;
-            if (el.closest('code, pre, [data-lexical-editor="true"], #ag-meme-picker')) return;
+            if (el.closest(SKIP_MEME_ANCESTOR_SELECTOR)) return;
             const text = el.textContent || '';
             if (!text.includes('[表情:')) return;
 
@@ -886,7 +904,6 @@
                 const matches = [...text.matchAll(/\[表情:\s*([^\]]+)\]/g)];
                 const validNames = matches.map(m => m[1].trim()).filter(name => memeMap[name]);
                 if (validNames.length === matches.length && validNames.length > 0) {
-                    el.dataset.agMemeRendered = 'true';
                     const size = validNames.length === 1 ? 120 : 96;
                     const container = document.createElement('div');
                     container.className = 'ag-standalone-bubble-meme';
@@ -899,10 +916,16 @@
                 }
             }
 
-            if (replaceInlineMemesInElement(el, memeMap)) {
-                el.dataset.agMemeRendered = 'true';
-            }
+            replaceInlineMemesInElement(el, memeMap);
         });
+
+        // 兜底：若助手消息使用非 p/li/.whitespace-pre-wrap 容器渲染，仍可替换为行内贴纸
+        const fallbackRoot = rootEl === document ? document.body : rootEl;
+        if (fallbackRoot && fallbackRoot.nodeType === Node.ELEMENT_NODE && !fallbackRoot.closest(SKIP_MEME_ANCESTOR_SELECTOR)) {
+            if ((fallbackRoot.textContent || '').includes('[表情:')) {
+                replaceInlineMemesInElement(fallbackRoot, memeMap);
+            }
+        }
     }
 
     document.addEventListener('pointerdown', (e) => {
@@ -957,10 +980,25 @@
     const obs = new MutationObserver((mutations) => {
         let hasWork = false;
         for (const m of mutations) {
+            if (m.type === 'characterData') {
+                const val = m.target && m.target.nodeValue;
+                const parent = m.target && m.target.parentElement;
+                if (val && val.includes('[表情:') && parent) {
+                    pendingNodes.add(parent);
+                    hasWork = true;
+                }
+                continue;
+            }
             for (const added of m.addedNodes) {
                 if (added.nodeType === Node.ELEMENT_NODE) {
                     pendingNodes.add(added);
                     hasWork = true;
+                } else if (added.nodeType === Node.TEXT_NODE) {
+                    const val = added.nodeValue;
+                    if (val && val.includes('[表情:') && m.target && m.target.nodeType === Node.ELEMENT_NODE) {
+                        pendingNodes.add(m.target);
+                        hasWork = true;
+                    }
                 }
             }
         }
@@ -969,6 +1007,6 @@
             requestAnimationFrame(flushPendingMutations);
         }
     });
-    obs.observe(document.body, { childList: true, subtree: true });
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
 })();
 
