@@ -113,6 +113,14 @@
         const style = document.createElement('style');
         style.id = 'ag-meme-isolated-styles';
         style.textContent = `
+            .ag-meme-host-standalone {
+                font-size: 0 !important;
+                line-height: 0 !important;
+            }
+            .ag-meme-host-standalone > .ag-standalone-bubble-meme {
+                font-size: initial;
+                line-height: normal;
+            }
             .ag-chat-sticker {
                 width: fit-content !important;
                 max-width: 140px !important;
@@ -766,8 +774,9 @@
         target.parent.insertBefore(btn, target.refNode);
     }
 
-    const SKIP_MEME_ANCESTOR_SELECTOR = 'code, pre, [data-lexical-editor="true"], [contenteditable="true"], textarea, input, button, #ag-meme-picker, [role="dialog"], [role="menu"], .ag-standalone-bubble-meme';
+    const SKIP_MEME_ANCESTOR_SELECTOR = 'code, pre, [data-lexical-editor="true"], [contenteditable="true"], textarea, input, button, #ag-meme-picker, [role="dialog"], [role="menu"], .ag-standalone-bubble-meme, [data-ag-meme-injected="true"]';
     const CHAT_BLOCK_SELECTOR = '.whitespace-pre-wrap, p, li, blockquote';
+    const inlineInjectedMap = new WeakMap();
 
     function collectMatchingElements(root, selector) {
         const list = [];
@@ -799,12 +808,27 @@
         return list;
     }
 
+    function getNativeTextContent(el) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+        let text = '';
+        let node;
+        while ((node = walker.nextNode())) {
+            if (node.parentElement && node.parentElement.closest('[data-ag-meme-injected="true"]')) {
+                continue;
+            }
+            text += node.nodeValue || '';
+        }
+        return text;
+    }
+
     function createStickerImg(src, name, size, isInline) {
         const img = document.createElement('img');
         img.src = src;
         img.alt = name;
         img.title = `[表情: ${name}]`;
+        img.dataset.agMemeInjected = 'true';
         if (isInline) {
+            img.dataset.agInlineMeme = 'true';
             img.style.cssText = 'display:inline-block; width:52px; height:52px; vertical-align:middle; margin:0 4px; object-fit:contain; filter:drop-shadow(0 2px 4px rgba(0,0,0,0.22));';
         } else {
             img.style.cssText = `width:${size}px; height:${size}px; object-fit:contain; filter:drop-shadow(0 4px 8px rgba(0,0,0,0.3));`;
@@ -812,6 +836,18 @@
         return img;
     }
 
+    function clearInlineInjectedForTextNode(textNode) {
+        const prev = inlineInjectedMap.get(textNode);
+        if (prev && prev.length) {
+            prev.forEach(n => {
+                if (n.parentNode) n.parentNode.removeChild(n);
+            });
+            inlineInjectedMap.delete(textNode);
+        }
+    }
+
+    // React-safe inline replacement: NEVER remove/replace React's original Text node.
+    // Keep textNode in place (update its nodeValue to prefix) and insert injected siblings after it.
     function replaceInlineMemesInElement(el, memeMap) {
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
         const textNodes = [];
@@ -829,35 +865,57 @@
         const tagRegex = /\[表情:\s*([^\]]+)\]/g;
 
         textNodes.forEach(textNode => {
-            const val = textNode.nodeValue;
-            tagRegex.lastIndex = 0;
-            let match;
-            let lastIdx = 0;
-            const frag = document.createDocumentFragment();
-            let nodeReplaced = false;
+            const val = textNode.nodeValue || '';
+            const parent = textNode.parentNode;
+            if (!parent) return;
 
+            tagRegex.lastIndex = 0;
+            const matches = [];
+            let match;
             while ((match = tagRegex.exec(val)) !== null) {
                 const name = match[1].trim();
                 const src = memeMap[name];
-                if (!src) continue;
-
-                if (match.index > lastIdx) {
-                    frag.appendChild(document.createTextNode(val.slice(lastIdx, match.index)));
-                }
-                frag.appendChild(createStickerImg(src, name, 52, true));
-                lastIdx = match.index + match[0].length;
-                nodeReplaced = true;
-                replacedAny = true;
-            }
-
-            if (nodeReplaced) {
-                if (lastIdx < val.length) {
-                    frag.appendChild(document.createTextNode(val.slice(lastIdx)));
-                }
-                if (textNode.parentNode) {
-                    textNode.parentNode.replaceChild(frag, textNode);
+                if (src) {
+                    matches.push({ index: match.index, length: match[0].length, name, src });
                 }
             }
+            if (!matches.length) return;
+
+            clearInlineInjectedForTextNode(textNode);
+
+            const inserted = [];
+            const prefix = val.slice(0, matches[0].index);
+            textNode.nodeValue = prefix;
+
+            let anchor = textNode.nextSibling;
+            let lastIdx = matches[0].index;
+
+            matches.forEach(m => {
+                if (m.index > lastIdx) {
+                    const span = document.createElement('span');
+                    span.dataset.agMemeInjected = 'true';
+                    span.dataset.agInlineMeme = 'true';
+                    span.textContent = val.slice(lastIdx, m.index);
+                    parent.insertBefore(span, anchor);
+                    inserted.push(span);
+                }
+                const img = createStickerImg(m.src, m.name, 52, true);
+                parent.insertBefore(img, anchor);
+                inserted.push(img);
+                lastIdx = m.index + m.length;
+            });
+
+            if (lastIdx < val.length) {
+                const tailSpan = document.createElement('span');
+                tailSpan.dataset.agMemeInjected = 'true';
+                tailSpan.dataset.agInlineMeme = 'true';
+                tailSpan.textContent = val.slice(lastIdx);
+                parent.insertBefore(tailSpan, anchor);
+                inserted.push(tailSpan);
+            }
+
+            inlineInjectedMap.set(textNode, inserted);
+            replacedAny = true;
         });
 
         return replacedAny;
@@ -889,8 +947,15 @@
         const nodes = collectChatBlocks(rootEl);
         nodes.forEach(el => {
             if (el.closest(SKIP_MEME_ANCESTOR_SELECTOR)) return;
-            const text = el.textContent || '';
-            if (!text.includes('[表情:')) return;
+            const text = getNativeTextContent(el);
+            if (!text.includes('[表情:')) {
+                if (el.classList.contains('ag-meme-host-standalone')) {
+                    el.classList.remove('ag-meme-host-standalone');
+                    const oldBox = el.querySelector(':scope > .ag-standalone-bubble-meme');
+                    if (oldBox) oldBox.remove();
+                }
+                return;
+            }
 
             const hasCodeChild = !!el.querySelector('code, pre');
             const withoutMemes = text.replace(/\[表情:\s*([^\]]+)\]/g, '').trim();
@@ -898,25 +963,48 @@
                 const matches = [...text.matchAll(/\[表情:\s*([^\]]+)\]/g)];
                 const validNames = matches.map(m => m[1].trim()).filter(name => memeMap[name]);
                 if (validNames.length === matches.length && validNames.length > 0) {
+                    const key = validNames.join('|');
+                    const existingBox = el.querySelector(':scope > .ag-standalone-bubble-meme');
+                    if (existingBox && existingBox.dataset.agMemeKey === key) {
+                        el.classList.add('ag-meme-host-standalone');
+                        return;
+                    }
+                    // 清理可能残留的行内注入节点，但不触碰任何 React 原生子节点
+                    el.querySelectorAll('[data-ag-inline-meme="true"]').forEach(n => n.remove());
+
                     const size = validNames.length === 1 ? 120 : 96;
-                    const container = document.createElement('div');
+                    const container = existingBox || document.createElement('span');
                     container.className = 'ag-standalone-bubble-meme';
-                    container.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:6px; padding:2px;';
-                    validNames.forEach(name => {
-                        container.appendChild(createStickerImg(memeMap[name], name, size, false));
-                    });
-                    el.replaceChildren(container);
+                    container.dataset.agMemeInjected = 'true';
+                    container.dataset.agMemeKey = key;
+                    container.style.cssText = 'display:inline-flex; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:6px; padding:2px;';
+                    container.replaceChildren(...validNames.map(name => createStickerImg(memeMap[name], name, size, false)));
+                    el.classList.add('ag-meme-host-standalone');
+                    if (!existingBox) {
+                        el.appendChild(container);
+                    }
                     return;
                 }
             }
 
+            if (el.classList.contains('ag-meme-host-standalone')) {
+                el.classList.remove('ag-meme-host-standalone');
+                const oldBox = el.querySelector(':scope > .ag-standalone-bubble-meme');
+                if (oldBox) oldBox.remove();
+            }
             replaceInlineMemesInElement(el, memeMap);
         });
 
-        // 兜底：若助手消息使用非 p/li/.whitespace-pre-wrap 容器渲染，仍可替换为行内贴纸
+        // 兜底：若助手消息使用非 p/li/.whitespace-pre-wrap 容器渲染，仍可无损替换为行内贴纸
         const fallbackRoot = rootEl === document ? document.body : rootEl;
-        if (fallbackRoot && fallbackRoot.nodeType === Node.ELEMENT_NODE && !fallbackRoot.closest(SKIP_MEME_ANCESTOR_SELECTOR)) {
-            if ((fallbackRoot.textContent || '').includes('[表情:')) {
+        if (
+            fallbackRoot &&
+            fallbackRoot.nodeType === Node.ELEMENT_NODE &&
+            !fallbackRoot.classList.contains('ag-meme-host-standalone') &&
+            !fallbackRoot.closest(SKIP_MEME_ANCESTOR_SELECTOR) &&
+            !fallbackRoot.closest('.ag-meme-host-standalone')
+        ) {
+            if (getNativeTextContent(fallbackRoot).includes('[表情:')) {
                 replaceInlineMemesInElement(fallbackRoot, memeMap);
             }
         }
@@ -977,7 +1065,12 @@
             if (m.type === 'characterData') {
                 const val = m.target && m.target.nodeValue;
                 const parent = m.target && m.target.parentElement;
-                if (val && val.includes('[表情:') && parent) {
+                if (
+                    val &&
+                    val.includes('[表情:') &&
+                    parent &&
+                    !parent.closest('[data-ag-meme-injected="true"]')
+                ) {
                     pendingNodes.add(parent);
                     hasWork = true;
                 }
@@ -985,11 +1078,18 @@
             }
             for (const added of m.addedNodes) {
                 if (added.nodeType === Node.ELEMENT_NODE) {
+                    if (added.dataset && added.dataset.agMemeInjected === 'true') continue;
                     pendingNodes.add(added);
                     hasWork = true;
                 } else if (added.nodeType === Node.TEXT_NODE) {
                     const val = added.nodeValue;
-                    if (val && val.includes('[表情:') && m.target && m.target.nodeType === Node.ELEMENT_NODE) {
+                    if (
+                        val &&
+                        val.includes('[表情:') &&
+                        m.target &&
+                        m.target.nodeType === Node.ELEMENT_NODE &&
+                        !m.target.closest('[data-ag-meme-injected="true"]')
+                    ) {
                         pendingNodes.add(m.target);
                         hasWork = true;
                     }

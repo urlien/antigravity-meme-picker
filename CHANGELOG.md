@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本规范记录所有重要变更。
 
+## [v1.0.5] - 2026-12-23
+
+### 🛡️ 修复流式回复触发 React ErrorBoundary 崩溃（`Something went wrong!`）
+- **零破坏式独立贴纸渲染**：彻底移除对 React 宿主 `<p>` 节点的 `el.replaceChildren(...)` 操作，改为通过 `.ag-meme-host-standalone` 隐藏原生文本并追加受控 `<span class="ag-standalone-bubble-meme" data-ag-meme-injected="true">`，保留 React 全部原始 `Text` 节点引用，彻底杜绝回复结束协调时抛出 `NotFoundError: removeChild`。
+- **零破坏式行内图文混排**：彻底移除 `replaceChild(frag, textNode)`，改为原地保留 React 原始 `Text` 节点（仅更新其前缀 `nodeValue`）并在其后方维护带 `data-ag-meme-injected="true"` 标记的贴纸与文本节点，且 `MutationObserver` 自动忽略自身注入节点。
+
+---
+
 ## [v1.0.4] - 2026-12-23
 
 ### 🐛 Antigravity 2.43.0+ 助手回复与流式渲染修复
